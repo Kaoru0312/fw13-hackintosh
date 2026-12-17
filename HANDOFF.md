@@ -657,3 +657,19 @@ curl -LO https://raw.githubusercontent.com/luuumi-dev/nullarc/main/tools/linux-p
 - AppleGVA 靠加速器節點的 `IOVARendererID` 選 AMD VA 驅動；這台沒有。AMDRadeonVADriver2 走 IOAccelerator 私有介面（`IOAccelVideoContext*`），而且產生的是 VCN2/3 命令；要用它就得在 kext 重做 IOAcceleratorFamily2 的 video context 並翻譯成 VCN4 unified queue——規模遠超階段 1–2，全靠逆向。MediaExtension / 第三方外掛蓋不掉內建 codec、Safari/桌布不會載；注入要關 SIP。
 - 另外發現 nullarc 的 Metal = `PhxGPU/NVMTLDriver.bundle` → RADV → kext 私有 ABI（不是 IOAccelerator family）。
 - 決定：硬解停在階段 2（2c 只對 mpv/ffmpeg 有用，暫緩）。動態桌布改從耗電面處理：量 Aerial vs 靜態，必要時改 HEIC 時間動態桌布。
+
+## VCN 硬解：換成 QiRanChenk vcn 堆疊（2026-12-17）
+- 背景：另一個 session（遠端分支 `claude/lucid-curie-dh9gb2`，11-24/25）做過自製 H.264 硬解（PhxBringup build 138、phxboot 跑 `vcnctl up`、系統快照裡的 `H264VCNDecoder.bundle`），Safari 被沙盒擋。11-25 22:24 休眠測試期間開機沒跑完，`phxboot-off` 從那時起一直在，**之後到 12-17 都是 CPU 繪製**。
+- 來源：QiRanChenk/nullarc `vcn` 96b2f8f（kext、video/）、`wujie-vcn` db8127c（Metal 外掛）。README：H.264/HEVC/AV1 經 VideoToolbox，Safari/Chromium 可用；只在 WUJIE15XA 驗證；作者量到硬解本身不省電。
+- 編譯：`vcn/qiran-build.sh`（輸出 `/Users/kaoru/vcn-build`，FW13 拓撲表加進 `src/amd/phx_topology.h`）。PhxBringup build 47 sha eb23869f…、PhxAccel 466448e4…、NVMTLDriver 95a93fee…（簽章後 6dd80664…）。
+- 替換：`vcn/qiran-swap.sh`（--resume 續跑）。備份 `/Users/Shared/gpu/backup/pre-qiran/`（原 PhxBringup build 138 sha 39cbbd6d…、PhxAccel d9c4d407…、NVMTLDriver 805cc00b…）、ESP `config.plist.bak-1217a`、`EFI/OC/PhxBringup.kext.pre-qiran`、Aux KC `aux.kc.20261217-165033`。boot-args 加 `-phxscaleoff`。ESP 另有 `config.plist.qiran-rescue`（多 `-phxbringupoff -phxacceloff`）。
+- 關掉舊路線：`/Users/Shared/gpu/vcn-off`（phxboot 不跑 vcnctl）；`vcn/vt/rootpatch.sh --remove --yes` 拿掉 H264VCNDecoder（新快照 com.apple.bless.2F64E7C9…）。
+- 驗證：
+  - 17:03 開機 GPU 接管 done、build 47、8 CU；gpucg/SDMA 暫存器值跟 build 138 時相同（RLC_GPM_STAT 0x000c001a）。桌面正常；`pmset displaysleepnow` → Shift 喚醒不到 1 秒，沒被登出。
+  - `video/install.sh` 裝解碼器、韌體 md5 ok；`vcn_up.sh --check` 通過；手動 `vcnon.sh`：M1 PASS、debug.phxvcn=1。
+  - Safari YouTube：`debug.phxvcn_stat` submits 每秒約 61 個增加，stuck 0、lost fences 0。
+- 目前：`/Users/Shared/gpu/vcnup/off` 還在（開機不自動帶 VCN，要手動 `sudo bash /Users/Shared/gpu/vcnup/vcnon.sh`）。
+- 出問題才用（現在不要執行）：
+  - 只停解碼器：`sudo touch /System/Library/CoreServices/CoreTypes.bundle/Contents/Library/PhxGPU/nvmtl/phxdec-off`
+  - 整套退回 build 138：`sudo sh -c 'mkdir -p /tmp/int; diskutil mount -mountPoint /tmp/int disk0s1; bash /Users/kaoru/fw13-hackintosh/vcn/qiran-swap.sh --restore'`
+  - macOS 開不起來（CachyOS）：`sudo cp /boot/EFI/OC/config.plist.qiran-rescue /boot/EFI/OC/config.plist`
