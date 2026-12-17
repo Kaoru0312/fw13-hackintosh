@@ -38,7 +38,7 @@ sign(){ if [ "$DRYRUN" = 1 ]; then echo "  (dry run：略過簽章)"; else codes
 
 if [ "${1:-}" = "--restore" ]; then
   [ -f "$BK/manifest.txt" ] || { echo "找不到備份 $BK"; exit 1; }
-  echo "== 還原（備份：$BK）"
+  echo "== 還原（備份：${BK}）"
   rm -rf "$KX"; ditto "$BK/PhxBringup.kext" "$KX"
   cp "$OC/config.plist.bak-$TAG" "$P"
   rm -rf "$AC"; ditto "$BK/PhxAccel.kext" "$AC"; [ "$DRYRUN" = 1 ] || { chown -R root:wheel "$AC"; chmod -R go-w "$AC"; }
@@ -54,15 +54,29 @@ echo "== 0. 檢查"
 [ "$(sha "$NA/Contents/MacOS/PhxAccel")" = $WANT_A ] || { echo "新 PhxAccel sha 不符，停止"; exit 1; }
 [ "$(sha "$NP")" = $WANT_P ] || { echo "新 NVMTLDriver sha 不符，停止"; exit 1; }
 for f in "$KX/Contents/MacOS/PhxBringup" "$AC/Contents/MacOS/PhxAccel" "$H/Contents/MacOS/NVMTLDriver" "$P"; do
-  [ -f "$f" ] || { echo "找不到 $f，停止"; exit 1; }; done
-[ -e "$BK" ] && { echo "$BK 已存在，停止（可能已經跑過；要還原用 --restore）"; exit 1; }
-[ -e "$P.bak-$TAG" ] && { echo "config.plist.bak-$TAG 已存在，停止"; exit 1; }
+  [ -f "$f" ] || { echo "找不到 ${f}，停止"; exit 1; }; done
 OLD=$($PB -c "Print $KEY" "$P")
 case " $OLD " in *" -phxscaleoff "*) echo "boot-args 已經有 -phxscaleoff，停止：$OLD"; exit 1;; esac
 [ "$DRYRUN" = 1 ] || [ -x /Users/Shared/gpu/kinst.sh ] || { echo "找不到 /Users/Shared/gpu/kinst.sh，停止"; exit 1; }
+RESUME=0
+if [ "${1:-}" = "--resume" ]; then
+  # 上次備份做完、還沒替換任何東西就停了：確認現況跟備份一模一樣，才跳過備份接著做
+  M=$(printf 'PhxBringup %s\nPhxAccel %s\nNVMTLDriver %s\nboot-args %s\n' "$(sha "$KX/Contents/MacOS/PhxBringup")" \
+    "$(sha "$AC/Contents/MacOS/PhxAccel")" "$(sha "$H/Contents/MacOS/NVMTLDriver")" "$OLD")
+  [ "$M" = "$(cat "$BK/manifest.txt" 2>/dev/null)" ] || { echo "現況跟備份 manifest 不同（或沒有 manifest），不續跑，停止"; exit 1; }
+  cmp -s "$P" "$P.bak-${TAG}" && cmp -s "$P" "$BK/config.plist.bak-${TAG}" || { echo "config.plist 跟備份不同，停止"; exit 1; }
+  for f in "$BK/PhxBringup.kext/Contents/MacOS/PhxBringup" "$BK/PhxAccel.kext/Contents/MacOS/PhxAccel" "$BK/NVMTLDriver" "$OC/PhxBringup.kext.pre-qiran/Contents/MacOS/PhxBringup"; do
+    [ -f "$f" ] || { echo "備份缺 ${f}，停止"; exit 1; }; done
+  [ ! -e "$OC/config.plist.qiran-rescue" ] || { echo "已經有 config.plist.qiran-rescue，可能已經替換過，停止"; exit 1; }
+  RESUME=1; echo "  備份完整且現況沒變，從第 2 步繼續"
+else
+  [ -e "$BK" ] && { echo "${BK} 已存在，停止（備份做完但中斷用 --resume；要還原用 --restore）"; exit 1; }
+  [ -e "$P.bak-${TAG}" ] && { echo "config.plist.bak-${TAG} 已存在，停止"; exit 1; }
+fi
 echo "  新檔 sha 都對；目前 PhxBringup $(sha "$KX/Contents/MacOS/PhxBringup")、PhxAccel $(sha "$AC/Contents/MacOS/PhxAccel")、NVMTLDriver $(sha "$H/Contents/MacOS/NVMTLDriver")"
 
-echo "== 1. 備份 → $BK"
+if [ $RESUME = 0 ]; then
+echo "== 1. 備份 → ${BK}"
 mkdir -p "$BK"
 ditto "$KX" "$BK/PhxBringup.kext"
 ditto "$AC" "$BK/PhxAccel.kext"
@@ -73,7 +87,8 @@ if [ "$DRYRUN" != 1 ] && [ -d /Users/kaoru/EFI-backup ]; then
   cp "$P" "/Users/kaoru/EFI-backup/config.plist.bak-$TAG"; chown kaoru:staff "/Users/kaoru/EFI-backup/config.plist.bak-$TAG"; fi
 printf 'PhxBringup %s\nPhxAccel %s\nNVMTLDriver %s\nboot-args %s\n' "$(sha "$KX/Contents/MacOS/PhxBringup")" \
   "$(sha "$AC/Contents/MacOS/PhxAccel")" "$(sha "$H/Contents/MacOS/NVMTLDriver")" "$OLD" > "$BK/manifest.txt"
-echo "  config.plist.bak-$TAG（ESP、$BK、~/EFI-backup）、EFI/OC/PhxBringup.kext.pre-qiran"
+echo "  config.plist.bak-${TAG}（ESP、${BK}、~/EFI-backup）、EFI/OC/PhxBringup.kext.pre-qiran"
+fi
 
 echo "== 2. ESP：PhxBringup.kext、boot-args"
 rm -rf "$KX"; ditto "$NB" "$KX"
