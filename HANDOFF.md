@@ -668,7 +668,7 @@ curl -LO https://raw.githubusercontent.com/luuumi-dev/nullarc/main/tools/linux-p
   - 17:03 開機 GPU 接管 done、build 47、8 CU；gpucg/SDMA 暫存器值跟 build 138 時相同（RLC_GPM_STAT 0x000c001a）。桌面正常；`pmset displaysleepnow` → Shift 喚醒不到 1 秒，沒被登出。
   - `video/install.sh` 裝解碼器、韌體 md5 ok；`vcn_up.sh --check` 通過；手動 `vcnon.sh`：M1 PASS、debug.phxvcn=1。
   - Safari YouTube：`debug.phxvcn_stat` submits 每秒約 61 個增加，stuck 0、lost fences 0。
-- 目前：`/Users/Shared/gpu/vcnup/off` 還在（開機不自動帶 VCN，要手動 `sudo bash /Users/Shared/gpu/vcnup/vcnon.sh`）。
+- 開機自動帶 VCN 已開（`vcnup/off` 已刪，使用者確認播放順、無花屏）：17:21 開機 vcnboot `M1 PASS`、`done 17:21:52`、debug.phxvcn=1。log `/var/log/vcnboot.log`；上次沒跑完會自動建 `vcnup/off`。手動關：`sudo touch /Users/Shared/gpu/vcnup/off`。
 - 出問題才用（現在不要執行）：
   - 只停解碼器：`sudo touch /System/Library/CoreServices/CoreTypes.bundle/Contents/Library/PhxGPU/nvmtl/phxdec-off`
   - 整套退回 build 138：`sudo sh -c 'mkdir -p /tmp/int; diskutil mount -mountPoint /tmp/int disk0s1; bash /Users/kaoru/fw13-hackintosh/vcn/qiran-swap.sh --restore'`
