@@ -673,3 +673,7 @@ curl -LO https://raw.githubusercontent.com/luuumi-dev/nullarc/main/tools/linux-p
   - 只停解碼器：`sudo touch /System/Library/CoreServices/CoreTypes.bundle/Contents/Library/PhxGPU/nvmtl/phxdec-off`
   - 整套退回 build 138：`sudo sh -c 'mkdir -p /tmp/int; diskutil mount -mountPoint /tmp/int disk0s1; bash /Users/kaoru/fw13-hackintosh/vcn/qiran-swap.sh --restore'`
   - macOS 開不起來（CachyOS）：`sudo cp /boot/EFI/OC/config.plist.qiran-rescue /boot/EFI/OC/config.plist`
+- **空拍影片桌布（2026-12-17 17:3x）：不能用**
+  - VCN 解碼：WallpaperAerialsExtension 解 4K 10-bit HEVC（x420）265 格、error emits 0，每格 vcnwait 7.2 ms + transfer 2.3 ms；但 WindowServer 17:31:58 abort（`WindowServer-2026-12-17-173158.ips`）：`CaptureSurfaceMetal::Populate → MetalBacking::CreateCompositeDestination → MetalIOSurfaceBacking::PrepareForUse → AbortWithTextureInfo`，跳回登入畫面。跟 11-24 22:04／22:43 的 abort 同一個堆疊（當時沒有硬解）→ NVMTL 從 IOSurface 建 texture 失敗，解碼器不是直接原因。推測跟 10-bit 雙平面 surface 有關（wujie-vcn 2664b15「multi-plane surface (wip)」），未驗證。
+  - 已把 `WallpaperAerialsExtension` 加進 `PhxGPU/nvmtl/phxdec-deny`（桌布改用 Apple 軟體解碼）：沒再 crash，但閃爍、卡頓。
+  - 結論：用靜態或依時間變化（HEIC）的桌布。同一個 abort 也可能由截圖／錄影／Mission Control 觸發，要留意。
